@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  MECHANIC
+}
+
+enum WorkOrderStatus {
+  RECEIVED
+  IN_REPAIR
+  WAITING_PART
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum HistoryEventType {
+  CREATED
+  STATUS_CHANGED
+  ASSIGNED
+  UNASSIGNED
+  EDITED
+  NOTE_ADDED
+  CANCELLED
+}
+
+model User {
+  id                 Int      @id @default(autoincrement())
+  username           String   @unique
+  passwordHash       String
+  role               Role
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  createdOrders       WorkOrder[]         @relation("WorkOrderCreatedBy")
+  mechanicAssignments OrderAssignment[]   @relation("OrderAssignmentMechanic")
+  assignmentCreators  OrderAssignment[]   @relation("OrderAssignmentCreator")
+  notes               OrderNote[]         @relation("OrderNoteAuthor")
+  historyEvents       OrderHistoryEvent[] @relation("OrderHistoryActor")
+}
+
+model WorkOrder {
+  id                 Int             @id @default(autoincrement())
+  orderNumber        String          @unique
+  customerName       String
+  customerPhone      String
+  vehiclePlate       String
+  vehicleBrand       String
+  vehicleModel       String
+  vehicleYear        Int?
+  reportedProblem    String
+  status             WorkOrderStatus @default(RECEIVED)
+  priority           Priority        @default(NORMAL)
+  deliveredAt        DateTime?
+  cancellationReason String?
+  createdById        Int
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  createdBy   User                @relation("WorkOrderCreatedBy", fields: [createdById], references: [id])
+  assignments OrderAssignment[]
+  notes       OrderNote[]
+  history     OrderHistoryEvent[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([vehiclePlate])
+  @@index([customerName])
+  @@index([createdById])
+}
+
+model OrderAssignment {
+  id           Int      @id @default(autoincrement())
+  orderId      Int
+  mechanicId   Int
+  assignedById Int
+  assignedAt   DateTime @default(now())
+
+  order      WorkOrder @relation(fields: [orderId], references: [id])
+  mechanic   User      @relation("OrderAssignmentMechanic", fields: [mechanicId], references: [id])
+  assignedBy User      @relation("OrderAssignmentCreator", fields: [assignedById], references: [id])
+
+  @@unique([orderId, mechanicId])
+  @@index([mechanicId])
+  @@index([assignedById])
+}
+
+model OrderNote {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  authorId  Int
+  body      String
+  createdAt DateTime @default(now())
+
+  order  WorkOrder @relation(fields: [orderId], references: [id])
+  author User      @relation("OrderNoteAuthor", fields: [authorId], references: [id])
+
+  @@index([orderId])
+  @@index([authorId])
+}
+
+model OrderHistoryEvent {
+  id        Int              @id @default(autoincrement())
+  orderId   Int
+  actorId   Int
+  type      HistoryEventType
+  detail    Json
+  createdAt DateTime         @default(now())
+
+  order WorkOrder @relation(fields: [orderId], references: [id])
+  actor User      @relation("OrderHistoryActor", fields: [actorId], references: [id])
+
+  @@index([orderId])
+  @@index([actorId])
+  @@index([createdAt])
+}
